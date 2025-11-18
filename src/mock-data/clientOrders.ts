@@ -33,5 +33,15 @@ export const clientOrders: ClientOrder[] = [
     rawMaterialStatus: "Suffisant",
     deliveryStatus: "Livrée",
   },
+  {
+    id: "ORD004",
+    clientName: "Client Example",
+    productId: "FP001", // Hourdi
+    quantity: 120,
+    amountDh: 12000,
+    productionStatus: "Production requise",
+    rawMaterialStatus: "Suffisant",
+    deliveryStatus: "En attente",
+  },
 ];
 

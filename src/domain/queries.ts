@@ -1,8 +1,8 @@
 import { StockLevel } from "./models";
-import { stockLevels } from "@/mock-data/stock";
-import { invoices, payments } from "@/mock-data/billing";
-import { cashMovements } from "@/mock-data/cash";
-import { clientOrders } from "@/mock-data/clientOrders";
+import { stockLevels } from "./stock";
+import { invoices, payments } from "./billing";
+import { cashMovements } from "./cash";
+import { clientOrders } from "./orders";
 
 // Stock snapshot queries
 export interface StockSnapshot {

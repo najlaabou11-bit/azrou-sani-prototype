@@ -37,10 +37,10 @@ export interface ClientOrder {
   clientName: string;
   productId: string;
   quantity: number;
-  amountDh: number;
-  productionStatus: "N/A" | "Production requise" | "En production" | "Prêt" | "Livré";
+  amount: number;
+  productionStatus: "N/A" | "Production requise" | "En production" | "Prêt" | "Terminé" | "Livré";
   rawMaterialStatus: "Suffisant" | "Insuffisant" | "N/A";
-  deliveryStatus: "En attente" | "Prête" | "Livrée";
+  deliveryStatus: "En attente" | "Prête" | "Prêt pour la livraison" | "En cours de livraison" | "Livrée";
   driverName?: string;
 }
 
@@ -92,5 +92,29 @@ export interface User {
   email: string;
   role: "Logistique" | "Inventaire" | "Facturation" | "Caisse" | "Direction" | "Admin";
   active: boolean;
+}
+
+export interface Supplier {
+  id: string;
+  name: string;
+  contactName?: string;
+  email?: string;
+  phone?: string;
+  address?: string;
+}
+
+export interface SupplierOrder {
+  id: string;
+  supplierId: string;
+  rawMaterialId: string;
+  quantityOrdered: number;
+  unitPrice: number;
+  expectedDeliveryDate?: string;
+  statusLivraison: "En attente" | "Livré";
+  statusQuality: "En attente" | "Validé" | "Rejeté";
+  defectiveQuantity: number;
+  netReceived: number;
+  createdAt: string;
+  updatedAt: string;
 }
 

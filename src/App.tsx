@@ -13,6 +13,7 @@ import CEO from "./pages/CEO";
 import Admin from "./pages/Admin";
 import Profile from "./pages/Profile";
 import NotFound from "./pages/NotFound";
+import ProtectedRoute from "./components/ProtectedRoute";
 
 const queryClient = new QueryClient();
 
@@ -25,13 +26,78 @@ const App = () => (
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/inventory" element={<Inventory />} />
-          <Route path="/billing" element={<Billing />} />
-          <Route path="/cashier" element={<Cashier />} />
-          <Route path="/ceo" element={<CEO />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="/profile" element={<Profile />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute allowedRoles={["Logistique", "Admin"]}>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/logistique"
+            element={
+              <ProtectedRoute allowedRoles={["Logistique", "Admin"]}>
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/inventory"
+            element={
+              <ProtectedRoute allowedRoles={["Inventaire", "Admin"]}>
+                <Inventory />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/billing"
+            element={
+              <ProtectedRoute allowedRoles={["Facturation", "Admin"]}>
+                <Billing />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/cashier"
+            element={
+              <ProtectedRoute allowedRoles={["Caisse", "Admin"]}>
+                <Cashier />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/ceo"
+            element={
+              <ProtectedRoute allowedRoles={["Direction", "Admin"]}>
+                <CEO />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/direction"
+            element={
+              <ProtectedRoute allowedRoles={["Direction", "Admin"]}>
+                <CEO />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={["Admin"]}>
+                <Admin />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

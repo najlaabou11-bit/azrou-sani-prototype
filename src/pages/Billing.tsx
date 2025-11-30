@@ -1,108 +1,174 @@
+import React, { useEffect, useState } from "react";
 import DashboardLayout from "@/components/DashboardLayout";
+import { supabase } from "@/lib/supabase";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { supplierOrderStore } from "@/state/supplierOrderStore";
 
-const Billing = () => {
-  const kpis = [
-    { title: "Total facturé ce mois", value: "285,000 DH" },
-    { title: "Total encaissé ce mois", value: "215,000 DH" },
-    { title: "Factures en retard", value: "3" },
-  ];
+export default function BillingPage() {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [supplierReady, setSupplierReady] = useState([]);
+  const [loadingSupplier, setLoadingSupplier] = useState(true);
+  // ---------- invoices state ----------
+  const [invoices, setInvoices] = useState([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(true);
 
-  const invoices = [
-    { number: "FAC-2025-001", client: "Société Bâtiment A", invoiceDate: "2025-11-15", dueDate: "2025-12-15", amountHT: "45,000 DH", tva: "9,000 DH", amountTTC: "54,000 DH", paid: "54,000 DH", remaining: "0 DH", status: "Payée" },
-    { number: "FAC-2025-002", client: "Entreprise Construction B", invoiceDate: "2025-11-18", dueDate: "2025-12-18", amountHT: "32,000 DH", tva: "6,400 DH", amountTTC: "38,400 DH", paid: "0 DH", remaining: "38,400 DH", status: "Envoyée" },
-    { number: "FAC-2025-003", client: "Travaux Publics C", invoiceDate: "2025-11-20", dueDate: "2025-11-20", amountHT: "28,500 DH", tva: "5,700 DH", amountTTC: "34,200 DH", paid: "0 DH", remaining: "34,200 DH", status: "En retard" },
-    { number: "FAC-2025-004", client: "Société Bâtiment A", invoiceDate: "2025-11-22", dueDate: "2025-12-22", amountHT: "52,000 DH", tva: "10,400 DH", amountTTC: "62,400 DH", paid: "30,000 DH", remaining: "32,400 DH", status: "Partiellement payée" },
-    { number: "FAC-2025-005", client: "Projet Immobilier D", invoiceDate: "2025-11-25", dueDate: "2025-12-25", amountHT: "38,000 DH", tva: "7,600 DH", amountTTC: "45,600 DH", paid: "0 DH", remaining: "45,600 DH", status: "Brouillon" },
-    { number: "FAC-2025-006", client: "Entreprise Construction B", invoiceDate: "2025-11-28", dueDate: "2025-12-28", amountHT: "41,500 DH", tva: "8,300 DH", amountTTC: "49,800 DH", paid: "49,800 DH", remaining: "0 DH", status: "Payée" },
-    { number: "FAC-2025-007", client: "Travaux Publics C", invoiceDate: "2025-10-15", dueDate: "2025-11-15", amountHT: "25,000 DH", tva: "5,000 DH", amountTTC: "30,000 DH", paid: "0 DH", remaining: "30,000 DH", status: "Annulée" },
-  ];
+  async function load() {
+    const { data, error } = await supabase
+      .from("billing_ready_client")
+      .select("*")
+      .eq("validated", false)
+      .order("created_at", { ascending: false });
 
-  const payments = [
-    { reference: "PAY-001", date: "2025-11-16", client: "Société Bâtiment A", method: "Virement", amount: "54,000 DH", invoice: "FAC-2025-001", cashStatus: "Enregistré en caisse" },
-    { reference: "PAY-002", date: "2025-11-20", client: "Projet Immobilier D", method: "Chèque", amount: "45,600 DH", invoice: "FAC-2025-003", cashStatus: "À intégrer" },
-    { reference: "PAY-003", date: "2025-11-29", client: "Entreprise Construction B", method: "Espèces", amount: "49,800 DH", invoice: "FAC-2025-006", cashStatus: "Enregistré en caisse" },
-    { reference: "PAY-004", date: "2025-11-30", client: "Travaux Publics C", method: "Virement", amount: "34,200 DH", invoice: "FAC-2025-004", cashStatus: "Enregistré en caisse" },
-  ];
+    if (error) {
+      console.error("Billing fetch error:", error);
+      setRows([]);
+    } else {
+      setRows(data || []);
+    }
+    setLoading(false);
+  }
+
+  async function loadSupplier() {
+    const { data, error } = await supabase
+      .from("billing_ready_supplier")
+      .select("*")
+      .eq("validated", false)
+      .order("created_at", { ascending: false });
+
+    if (!error) setSupplierReady(data || []);
+    setLoadingSupplier(false);
+  }
+
+  async function loadInvoices() {
+    const { data, error } = await supabase
+      .from("invoices")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      console.error("Failed to load invoices:", error);
+      setInvoices([]);
+    } else {
+      setInvoices(data || []);
+    }
+    setLoadingInvoices(false);
+  }
+
+  useEffect(() => {
+    load();
+    loadSupplier();
+    loadInvoices();
+  }, []);
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="p-6">Chargement…</div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-3xl font-bold">Facturation</h1>
-          <p className="text-muted-foreground">
-            Gestion des factures clients et paiements
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          {kpis.map((kpi, idx) => (
-            <Card key={idx}>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  {kpi.title}
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{kpi.value}</div>
-              </CardContent>
-            </Card>
-          ))}
+      <div className="p-8 space-y-8">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold text-gray-900 mb-2">Facturation</h1>
+            <p className="text-gray-600">Gérer les factures clients et fournisseurs</p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              const res = await supplierOrderStore.backfillBillingEntries();
+              // show simple toast or console log
+              console.log("Backfill result:", res);
+              await loadSupplier(); // reload supplier billing list
+            }}
+          >
+            Backfill supplier billing
+          </Button>
         </div>
 
         <Card>
           <CardHeader>
-            <CardTitle>Factures Clients</CardTitle>
+            <CardTitle>Commandes Clients Prêtes</CardTitle>
           </CardHeader>
+
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>N° Facture</TableHead>
+                  <TableHead>Order ID</TableHead>
                   <TableHead>Client</TableHead>
-                  <TableHead>Date facture</TableHead>
-                  <TableHead>Date d'échéance</TableHead>
-                  <TableHead>Montant HT</TableHead>
-                  <TableHead>TVA</TableHead>
-                  <TableHead>Montant TTC</TableHead>
-                  <TableHead>Montant encaissé</TableHead>
-                  <TableHead>Solde restant</TableHead>
-                  <TableHead>Statut</TableHead>
+                  <TableHead>Livré le</TableHead>
+                  <TableHead>Montant brut</TableHead>
+                  <TableHead>Notes</TableHead>
+                  <TableHead>Action</TableHead>
                 </TableRow>
               </TableHeader>
+
               <TableBody>
-                {invoices.map((invoice, idx) => (
-                  <TableRow key={idx}>
-                    <TableCell className="font-medium">{invoice.number}</TableCell>
-                    <TableCell>{invoice.client}</TableCell>
-                    <TableCell>{invoice.invoiceDate}</TableCell>
-                    <TableCell>{invoice.dueDate}</TableCell>
-                    <TableCell>{invoice.amountHT}</TableCell>
-                    <TableCell>{invoice.tva}</TableCell>
-                    <TableCell className="font-medium">{invoice.amountTTC}</TableCell>
-                    <TableCell>{invoice.paid}</TableCell>
-                    <TableCell>{invoice.remaining}</TableCell>
-                    <TableCell>
-                      <Badge 
-                        variant={
-                          invoice.status === "Payée" ? "default" : 
-                          invoice.status === "En retard" ? "destructive" :
-                          invoice.status === "Brouillon" ? "outline" :
-                          invoice.status === "Partiellement payée" ? "secondary" :
-                          invoice.status === "Annulée" ? "outline" :
-                          "secondary"
-                        }
-                        className={
-                          invoice.status === "Partiellement payée" ? "bg-amber-500 text-white" : ""
-                        }
-                      >
-                        {invoice.status}
-                      </Badge>
+                {rows.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-muted-foreground py-6">
+                      Aucune commande client prête
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : (
+                  rows.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell>{r.order_id}</TableCell>
+                      <TableCell>{r.client_name}</TableCell>
+                      <TableCell>{r.delivered_at ? new Date(r.delivered_at).toLocaleString() : "-"}</TableCell>
+                      <TableCell>{r.montant_brut}</TableCell>
+                      <TableCell>{r.notes}</TableCell>
+
+                      <TableCell>
+                        <Button
+                          onClick={async () => {
+                            // create invoice row in invoices table
+                            const { error: insertErr } = await supabase
+                              .from("invoices")
+                              .insert({
+                                invoice_number: `INV-${Date.now()}`,
+                                source_type: "client",
+                                source_id: r.order_id,
+                                name: r.client_name,
+                                montant_brut: r.montant_brut,
+                                notes: r.notes || null,
+                                validated_at: new Date().toISOString(),
+                                due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                              });
+
+                            if (insertErr) {
+                              console.error("Failed to create invoice:", insertErr);
+                              return;
+                            }
+
+                            // mark original billing_ready_client row validated
+                            const { error: updErr } = await supabase
+                              .from("billing_ready_client")
+                              .update({ validated: true })
+                              .eq("id", r.id);
+
+                            if (updErr) {
+                              console.error("Failed to mark billing_ready_client validated:", updErr);
+                            }
+
+                            // refresh UI lists
+                            await load();
+                            await loadInvoices();
+                          }}
+                        >
+                          Valider
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -110,39 +176,190 @@ const Billing = () => {
 
         <Card>
           <CardHeader>
-            <CardTitle>Paiements Reçus</CardTitle>
+            <CardTitle>Commandes Fournisseurs Prêtes</CardTitle>
           </CardHeader>
+
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Référence paiement</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Mode de paiement</TableHead>
-                  <TableHead>Montant</TableHead>
-                  <TableHead>Facture liée</TableHead>
-                  <TableHead>Statut intégration caisse</TableHead>
+                  <TableHead>Order ID</TableHead>
+                  <TableHead>Fournisseur</TableHead>
+                  <TableHead>Reçu le</TableHead>
+                  <TableHead>Montant brut</TableHead>
+                  <TableHead>Notes</TableHead>
+                  <TableHead>Action</TableHead>
                 </TableRow>
               </TableHeader>
+
               <TableBody>
-                {payments.map((payment, idx) => (
-                  <TableRow key={idx}>
-                    <TableCell className="font-medium">{payment.reference}</TableCell>
-                    <TableCell>{payment.date}</TableCell>
-                    <TableCell>{payment.client}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{payment.method}</Badge>
-                    </TableCell>
-                    <TableCell className="font-medium">{payment.amount}</TableCell>
-                    <TableCell>{payment.invoice}</TableCell>
-                    <TableCell>
-                      <Badge variant={payment.cashStatus === "Enregistré en caisse" ? "default" : "secondary"}>
-                        {payment.cashStatus}
-                      </Badge>
+                {loadingSupplier ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Chargement...
                     </TableCell>
                   </TableRow>
-                ))}
+                ) : supplierReady.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Aucune commande fournisseur prête
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  supplierReady.map((row) => (
+                    <TableRow key={row.id}>
+                      <TableCell>{row.supplier_order_id}</TableCell>
+                      <TableCell>{row.supplier_name}</TableCell>
+                      <TableCell>
+                        {row.received_at ? new Date(row.received_at).toLocaleString() : "—"}
+                      </TableCell>
+                      <TableCell>{row.montant_brut?.toLocaleString()} DH</TableCell>
+                      <TableCell>{row.notes || "—"}</TableCell>
+                      <TableCell>
+                        <Button
+                          className="bg-blue-600 text-white"
+                          onClick={async () => {
+                            // create invoice record
+                            const { error: insertErr } = await supabase
+                              .from("invoices")
+                              .insert({
+                                invoice_number: `INV-${Date.now()}`,
+                                source_type: "supplier",
+                                source_id: row.supplier_order_id,
+                                name: row.supplier_name,
+                                montant_brut: row.montant_brut,
+                                notes: row.notes || null,
+                                validated_at: new Date().toISOString(),
+                                due_date: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+                              });
+
+                            if (insertErr) {
+                              console.error("Failed to create invoice:", insertErr);
+                              return;
+                            }
+
+                            // mark billing_ready_supplier row validated
+                            const { error: updErr } = await supabase
+                              .from("billing_ready_supplier")
+                              .update({ validated: true })
+                              .eq("id", row.id);
+
+                            if (updErr) {
+                              console.error("Failed to mark billing_ready_supplier validated:", updErr);
+                            }
+
+                            // refresh supplier and invoices lists
+                            await loadSupplier();
+                            await loadInvoices();
+                          }}
+                        >
+                          Valider
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Factures</CardTitle>
+          </CardHeader>
+
+          <CardContent>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Numéro</TableHead>
+                  <TableHead>Type</TableHead>
+                  <TableHead>Nom</TableHead>
+                  <TableHead>Montant</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>PDF</TableHead>
+                </TableRow>
+              </TableHeader>
+
+              <TableBody>
+                {loadingInvoices ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Chargement...
+                    </TableCell>
+                  </TableRow>
+                ) : invoices.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                      Aucune facture
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  invoices.map((inv) => (
+                    <TableRow key={inv.id}>
+                      <TableCell>{inv.invoice_number}</TableCell>
+                      <TableCell>{inv.source_type}</TableCell>
+                      <TableCell>{inv.name}</TableCell>
+                      <TableCell>{Number(inv.montant_brut).toLocaleString()} DH</TableCell>
+                      <TableCell>{inv.validated_at ? new Date(inv.validated_at).toLocaleDateString("fr-FR") : "—"}</TableCell>
+                      <TableCell>
+                        <Button
+                          variant="outline"
+                          onClick={async () => {
+                            // get invoice row
+                            const { data: invoice, error: invErr } = await supabase
+                              .from("invoices")
+                              .select("*")
+                              .eq("id", inv.id)
+                              .single();
+
+                            if (invErr || !invoice) {
+                              console.error("Invoice fetch failed", invErr);
+                              return;
+                            }
+
+                            let details = null;
+
+                            if (invoice.source_type === "supplier") {
+                              const { data } = await supabase
+                                .from("supplier_orders")
+                                .select("quantity_ordered, unit_price")
+                                .eq("id", invoice.source_id)
+                                .single();
+
+                              details = {
+                                quantity: data?.quantity_ordered || 1,
+                                unit_price: data?.unit_price || invoice.montant_brut,
+                              };
+                            }
+
+                            if (invoice.source_type === "client") {
+                              const { data } = await supabase
+                                .from("client_orders")
+                                .select("quantity, amount")
+                                .eq("id", invoice.source_id)
+                                .single();
+
+                              details = {
+                                quantity: data?.quantity || 1,
+                                unit_price: data?.amount && data?.quantity ? data.amount / data.quantity : invoice.montant_brut,
+                              };
+                            }
+
+                            const { generateInvoicePdf } = await import("@/utils/generateInvoicePdf");
+                            const { downloadBlob } = await import("@/utils/downloadBlob");
+
+                            const pdfBytes = await generateInvoicePdf(invoice, details);
+                            downloadBlob(pdfBytes, `${invoice.invoice_number}.pdf`);
+                          }}
+                        >
+                          Télécharger PDF
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
               </TableBody>
             </Table>
           </CardContent>
@@ -150,6 +367,4 @@ const Billing = () => {
       </div>
     </DashboardLayout>
   );
-};
-
-export default Billing;
+}

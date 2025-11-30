@@ -1,121 +1,165 @@
 import { ClientOrder } from "@/domain/models";
-import { clientOrders } from "@/domain/orders";
-import { stockLevels } from "@/domain/stock";
+import { delay, generateId } from "./utils";
+import { processOrderCreation } from "@/domain/usecases/orderCreationLogic";
+import { supabase } from "@/lib/supabase";
+import { addAllocationAuditEntry } from "@/domain/audit";
 
-// In-memory orders state (simulating database)
-let currentOrders: ClientOrder[] = [...clientOrders];
-
-/**
- * Get all orders
- */
-export function getAllOrders(): ClientOrder[] {
-  return [...currentOrders];
-}
-
-/**
- * Get order by ID
- */
-export function getOrderById(orderId: string): ClientOrder | undefined {
-  return currentOrders.find((o) => o.id === orderId);
-}
-
-/**
- * Compute missing quantity for an order
- */
-export function computeOrderMissingQuantity(orderId: string): {
-  missingQty: number;
-  availableQty: number;
-  allocatedQty: number;
-  remainingQty: number;
-} {
-  const order = currentOrders.find((o) => o.id === orderId);
-
-  if (!order) {
-    throw new Error(`Order ${orderId} not found`);
-  }
-
-  // Get finished goods stock for this product
-  const stock = stockLevels.find(
-    (s) => s.itemId === order.productId && s.itemType === "finished"
-  );
-
-  const availableQty = stock?.availableQty ?? 0;
-  const allocatedQty = stock?.allocatedQty ?? 0;
-  const remainingQty = availableQty - allocatedQty;
-
-  // Calculate missing quantity
-  const missingQty = Math.max(0, order.quantity - remainingQty);
-
+/** Convert DB row → ClientOrder */
+function rowToClientOrder(row: any): ClientOrder {
   return {
-    missingQty,
-    availableQty,
-    allocatedQty,
-    remainingQty,
+    id: row.id,
+    clientName: row.client,
+    productId: row.product_id,
+    quantity: Number(row.quantity),
+    amount: Number(row.amount),
+    productionStatus: row.production_status,
+    rawMaterialStatus: row.raw_material_status,
+    deliveryStatus: row.delivery_status,
+    driverName: row.driver || undefined,
   };
 }
 
-/**
- * Mark order as ready for delivery
- */
-export function markOrderReadyForDelivery(orderId: string): void {
-  const orderIndex = currentOrders.findIndex((o) => o.id === orderId);
-
-  if (orderIndex === -1) {
-    throw new Error(`Order ${orderId} not found`);
-  }
-
-  currentOrders[orderIndex] = {
-    ...currentOrders[orderIndex],
-    deliveryStatus: "Prête",
+/** Convert ClientOrder → DB row */
+function clientOrderToRow(order: ClientOrder): any {
+  return {
+    id: order.id,
+    client: order.clientName,
+    product_id: order.productId,
+    quantity: order.quantity,
+    amount: order.amount,
+    production_status: order.productionStatus,
+    raw_material_status: order.rawMaterialStatus,
+    delivery_status: order.deliveryStatus,
+    driver: order.driverName || null,
   };
 }
 
-/**
- * Mark order as delivered
- */
-export function markOrderDelivered(orderId: string): void {
-  const orderIndex = currentOrders.findIndex((o) => o.id === orderId);
+/** Get all orders */
+export async function getAllOrders(): Promise<ClientOrder[]> {
+  await delay();
+  const { data, error } = await supabase
+    .from("client_orders")
+    .select("*")
+    .order("created_at", { ascending: false });
 
-  if (orderIndex === -1) {
-    throw new Error(`Order ${orderId} not found`);
+  if (error) {
+    console.error("[orderService] getAllOrders error:", error);
+    throw new Error(error.message || "Failed to fetch orders");
   }
+  return (data || []).map(rowToClientOrder);
+}
 
-  currentOrders[orderIndex] = {
-    ...currentOrders[orderIndex],
-    deliveryStatus: "Livrée",
+/** Get order by ID */
+export async function getOrderById(orderId: string): Promise<ClientOrder | undefined> {
+  await delay();
+  const { data, error } = await supabase
+    .from("client_orders")
+    .select("*")
+    .eq("id", orderId)
+    .single();
+
+  if (error && error.code !== "PGRST116") {
+    console.error(`[orderService] getOrderById ${orderId} error:`, error);
+    throw new Error(error.message || `Failed to fetch order ${orderId}`);
+  }
+  return data ? rowToClientOrder(data) : undefined;
+}
+
+/** Create order (linear allocation, audit written after insert) */
+export async function createOrder(
+  order: Omit<ClientOrder, "id" | "productionStatus" | "rawMaterialStatus">
+): Promise<ClientOrder> {
+  await delay();
+
+  // Step 1: create order ID
+  const orderId = generateId("ORD");
+
+  // Step 2: run allocation logic (processOrderCreation returns allocationAuditEntry)
+  const result = await processOrderCreation(order, orderId);
+
+  const newOrder: ClientOrder = {
+    ...result.order,
+    id: orderId,
   };
-}
 
-/**
- * Reserve finished goods for an order (increases allocatedQty)
- */
-export function reserveFGForOrder(orderId: string): void {
-  const order = currentOrders.find((o) => o.id === orderId);
+  // Step 3: insert the order in DB
+  const dbRow = clientOrderToRow(newOrder);
 
-  if (!order) {
-    throw new Error(`Order ${orderId} not found`);
+  const { data, error } = await supabase
+    .from("client_orders")
+    .insert([dbRow])
+    .select()
+    .single();
+
+  if (error) {
+    console.error("[ORDER_SERVICE] Insert error:", error);
+    throw new Error(error.message || "Failed to create order");
   }
 
-  // Find finished goods stock
-  const stockIndex = stockLevels.findIndex(
-    (s) => s.itemId === order.productId && s.itemType === "finished"
-  );
-
-  if (stockIndex === -1) {
-    throw new Error(`Finished goods stock not found for product ${order.productId}`);
+  if (!data) {
+    console.error("[ORDER_SERVICE] Insert returned no data for order:", orderId);
+    throw new Error("Order was not created in database");
   }
 
-  // Increase allocated quantity by order quantity
-  stockLevels[stockIndex] = {
-    ...stockLevels[stockIndex],
-    allocatedQty: stockLevels[stockIndex].allocatedQty + order.quantity,
-  };
+  // Step 4: only after insert, write audit log (if present)
+  if (result.allocationAuditEntry) {
+    try {
+      // ensure audit has the real order id (some implementations return temp id)
+      result.allocationAuditEntry.orderId = orderId;
+
+      await addAllocationAuditEntry(result.allocationAuditEntry);
+    } catch (e) {
+      // Audit insertion must not block order creation — log and continue
+      console.error("[ORDER_SERVICE] Failed to insert allocation audit entry:", e);
+    }
+  }
+
+  // Return the saved order converted to domain model
+  return rowToClientOrder(data);
 }
 
-/**
- * Reset orders to initial state (for testing)
- */
-export function resetOrdersToInitial(): void {
-  currentOrders = [...clientOrders];
+/** Update order */
+export async function updateOrder(
+  orderId: string,
+  updates: Partial<ClientOrder>
+): Promise<ClientOrder> {
+  await delay();
+
+  const dbUpdates: any = {};
+  if (updates.clientName !== undefined) dbUpdates.client = updates.clientName;
+  if (updates.productId !== undefined) dbUpdates.product_id = updates.productId;
+  if (updates.quantity !== undefined) dbUpdates.quantity = updates.quantity;
+  if (updates.amount !== undefined) dbUpdates.amount = updates.amount;
+  if (updates.productionStatus !== undefined) dbUpdates.production_status = updates.productionStatus;
+  if (updates.rawMaterialStatus !== undefined) dbUpdates.raw_material_status = updates.rawMaterialStatus;
+  if (updates.deliveryStatus !== undefined) dbUpdates.delivery_status = updates.deliveryStatus;
+  if (updates.driverName !== undefined) dbUpdates.driver = updates.driverName || null;
+
+  const { data, error } = await supabase
+    .from("client_orders")
+    .update(dbUpdates)
+    .eq("id", orderId)
+    .select()
+    .single();
+
+  if (error) {
+    console.error("[orderService] updateOrder error:", error);
+    throw new Error(error.message || `Failed to update order ${orderId}`);
+  }
+
+  return rowToClientOrder(data);
 }
 
+/** Delete order */
+export async function deleteOrder(orderId: string): Promise<void> {
+  await delay();
+  const { error } = await supabase
+    .from("client_orders")
+    .delete()
+    .eq("id", orderId);
+
+  if (error) {
+    console.error("[orderService] deleteOrder error:", error);
+    throw new Error(error.message || `Failed to delete order ${orderId}`);
+  }
+}

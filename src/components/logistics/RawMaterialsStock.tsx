@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -7,60 +8,69 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { stockStore } from "@/state/stockStore";
+import { materialsStore } from "@/state/materialsStore";
+import { useStore } from "@/state/hooks";
+import { Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const RawMaterialsStock = () => {
-  const materials = [
-    {
-      name: "Ciment",
-      available: "5,000 kg",
-      allocated: "6,000 kg",
-      remaining: "-1,000 kg",
-      threshold: "2,000 kg",
-      lastUpdate: "17/11/2025 à 23:07",
-      status: "Réapprovisionnement requis",
-      statusType: "warning",
-    },
-    {
-      name: "Sable",
-      available: "8,000 m³",
-      allocated: "0 m³",
-      remaining: "8,000 m³",
-      threshold: "3,000 m³",
-      lastUpdate: "17/11/2025 à 23:06",
-      status: "Stock bon",
-      statusType: "success",
-    },
-    {
-      name: "Gravier",
-      available: "6,500 m³",
-      allocated: "0 m³",
-      remaining: "6,500 m³",
-      threshold: "2,500 m³",
-      lastUpdate: "17/11/2025 à 23:06",
-      status: "Stock bon",
-      statusType: "success",
-    },
-    {
-      name: "Eau",
-      available: "10,000 L",
-      allocated: "0 L",
-      remaining: "10,000 L",
-      threshold: "5,000 L",
-      lastUpdate: "17/11/2025 à 23:06",
-      status: "Stock bon",
-      statusType: "success",
-    },
-    {
-      name: "Pétrel",
-      available: "3,000 kg",
-      allocated: "0 kg",
-      remaining: "3,000 kg",
-      threshold: "1,000 kg",
-      lastUpdate: "17/11/2025 à 23:06",
-      status: "Stock bon",
-      statusType: "success",
-    },
-  ];
+  const stockState = useStore(stockStore);
+  const materialsState = useStore(materialsStore);
+
+  useEffect(() => {
+    // Load data on mount
+    stockStore.loadStockLevels();
+    materialsStore.loadMaterials();
+  }, []);
+
+  // Get raw materials stock levels
+  const rawMaterialsStock = (stockState.stockLevels || []).filter((s) => s.itemType === "raw");
+
+  // Match with materials to get names
+  const materialsWithStock = rawMaterialsStock.map((stock) => {
+    const material = (materialsState.materials || []).find((m) => m.id === stock.itemId);
+    return {
+      ...stock,
+      name: material?.name || stock.itemId,
+      unit: material?.unit || "",
+    };
+  });
+
+  const formatQuantity = (qty: number, unit: string) => {
+    const formatted = qty.toLocaleString();
+    if (unit === "kg") return `${formatted} kg`;
+    if (unit === "m3") return `${formatted} m³`;
+    if (unit === "L") return `${formatted} L`;
+    return `${formatted} ${unit}`;
+  };
+
+  const getStatus = (stock: typeof materialsWithStock[0]) => {
+    // Calculate remaining quantity: available_quantity - allocated_quantity
+    const remaining = stock.availableQty - stock.allocatedQty;
+    const threshold = stock.minThreshold || 0;
+    
+    // Status rules:
+    // - If remaining > threshold → "Stock bon"
+    // - If 0 < remaining <= threshold → "Faible"
+    // - If remaining <= 0 → "Insuffisant" / "Achat requis"
+    if (remaining <= 0) {
+      return { text: "Achat requis", type: "destructive" };
+    }
+    if (remaining > 0 && remaining <= threshold) {
+      return { text: "Faible", type: "warning" };
+    }
+    return { text: "Stock bon", type: "success" };
+  };
+
+  if (stockState.loading && materialsWithStock.length === 0) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <Loader2 className="w-6 h-6 animate-spin" />
+        <span className="ml-2">Chargement du stock...</span>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -70,6 +80,14 @@ const RawMaterialsStock = () => {
           Disponibilité des matières premières
         </p>
       </div>
+
+      {(stockState.error || materialsState.error) && (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {stockState.error || materialsState.error}
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="border rounded-lg overflow-hidden">
         <Table>
@@ -85,30 +103,53 @@ const RawMaterialsStock = () => {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {materials.map((material, idx) => (
-              <TableRow key={idx}>
-                <TableCell className="font-medium">{material.name}</TableCell>
-                <TableCell className="text-success font-medium">{material.available}</TableCell>
-                <TableCell className="text-warning font-medium">{material.allocated}</TableCell>
-                <TableCell className={material.remaining.startsWith("-") ? "text-destructive font-medium" : "text-success font-medium"}>
-                  {material.remaining}
-                </TableCell>
-                <TableCell className="text-muted-foreground">{material.threshold}</TableCell>
-                <TableCell className="text-muted-foreground">{material.lastUpdate}</TableCell>
-                <TableCell>
-                  <Badge
-                    variant="outline"
+            {materialsWithStock.map((material) => {
+              const remaining = material.availableQty - material.allocatedQty;
+              const status = getStatus(material);
+              
+              return (
+                <TableRow key={material.itemId}>
+                  <TableCell className="font-medium">{material.name}</TableCell>
+                  <TableCell className="text-success font-medium">
+                    {formatQuantity(material.availableQty, material.unit)}
+                  </TableCell>
+                  <TableCell className="text-warning font-medium">
+                    {formatQuantity(material.allocatedQty, material.unit)}
+                  </TableCell>
+                  <TableCell
                     className={
-                      material.statusType === "success"
-                        ? "bg-success/10 text-success border-success/20"
-                        : "bg-warning/10 text-warning border-warning/20"
+                      remaining < 0
+                        ? "text-destructive font-medium"
+                        : "text-success font-medium"
                     }
                   >
-                    {material.status}
-                  </Badge>
-                </TableCell>
-              </TableRow>
-            ))}
+                    {formatQuantity(remaining, material.unit)}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {material.minThreshold
+                      ? formatQuantity(material.minThreshold, material.unit)
+                      : "—"}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {new Date().toLocaleDateString("fr-FR")}
+                  </TableCell>
+                  <TableCell>
+                    <Badge
+                      variant="outline"
+                      className={
+                        status.type === "success"
+                          ? "bg-success/10 text-success border-success/20"
+                          : status.type === "warning"
+                          ? "bg-warning/10 text-warning border-warning/20"
+                          : "bg-destructive/10 text-destructive border-destructive/20"
+                      }
+                    >
+                      {status.text}
+                    </Badge>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>

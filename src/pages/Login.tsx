@@ -4,16 +4,70 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { supabase } from "@/lib/supabase";
+import { getRouteForRole } from "@/lib/roleRedirect";
+import { toast } from "sonner";
+import { Loader2 } from "lucide-react";
 
 const Login = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // No real authentication, just navigate to dashboard
-    navigate("/dashboard");
+    setLoading(true);
+
+    try {
+      // Authenticate with Supabase
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password: password,
+      });
+
+      if (authError) {
+        toast.error("Email ou mot de passe incorrect");
+        setLoading(false);
+        return;
+      }
+
+      if (!authData.user) {
+        toast.error("Erreur d'authentification");
+        setLoading(false);
+        return;
+      }
+
+      // Query profiles table to get role and status
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("role, active")
+        .eq("id", authData.user.id)
+        .single();
+
+      if (profileError || !profile) {
+        toast.error("Utilisateur non trouvé");
+        await supabase.auth.signOut();
+        setLoading(false);
+        return;
+      }
+
+      // Check if user is active
+      if (!profile.active) {
+        toast.error("Ce compte est inactif.");
+        await supabase.auth.signOut();
+        setLoading(false);
+        return;
+      }
+
+      // Redirect based on role
+      const route = getRouteForRole(profile.role);
+      navigate(route);
+    } catch (error) {
+      console.error("Login error:", error);
+      toast.error("Erreur lors de la connexion");
+      setLoading(false);
+    }
   };
 
   const demoAccounts = [
@@ -62,8 +116,15 @@ const Login = () => {
                 onChange={(e) => setPassword(e.target.value)}
               />
             </div>
-            <Button type="submit" className="w-full">
-              Se connecter
+            <Button type="submit" className="w-full" disabled={loading}>
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Connexion...
+                </>
+              ) : (
+                "Se connecter"
+              )}
             </Button>
           </form>
 

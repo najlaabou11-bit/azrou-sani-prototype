@@ -1,29 +1,62 @@
+import { useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Package, Truck, Clock, AlertTriangle } from "lucide-react";
+import { orderStore } from "@/state/orderStore";
+import { stockStore } from "@/state/stockStore";
+import { useStore } from "@/state/hooks";
 
 const KPICards = () => {
+  const orderState = useStore(orderStore);
+  const stockState = useStore(stockStore);
+
+  useEffect(() => {
+    // Load data on mount
+    orderStore.loadOrders();
+    stockStore.loadStockLevels();
+  }, []);
+
+  // Calculate KPIs from state
+  const activeOrders = (orderState.orders || []).filter(
+    (order) => order.deliveryStatus !== "Livrée"
+  ).length;
+
+  const readyForDelivery = (orderState.orders || []).filter(
+    (order) => order.deliveryStatus === "Prête"
+  ).length;
+
+  const inDelivery = (orderState.orders || []).filter(
+    (order) => order.deliveryStatus === "En attente"
+  ).length;
+
+  const lowRawMaterials = (stockState.stockLevels || []).filter((stock) => {
+    if (stock.itemType !== "raw") return false;
+    const remaining = stock.availableQty - stock.allocatedQty;
+    const threshold = stock.minThreshold || 0;
+    return remaining < threshold;
+  }).length;
+
   const kpis = [
     {
       title: "Commandes actives",
-      value: "3",
+      value: activeOrders.toString(),
       icon: Package,
       color: "text-blue-600",
     },
     {
       title: "Prêtes pour expédition",
-      value: "1",
+      value: readyForDelivery.toString(),
       icon: Truck,
       color: "text-green-600",
     },
     {
       title: "En cours de livraison",
-      value: "1",
+      value: inDelivery.toString(),
       icon: Clock,
       color: "text-orange-600",
     },
     {
       title: "Matières premières faibles",
-      value: "0",
+      value: lowRawMaterials.toString(),
       icon: AlertTriangle,
       color: "text-red-600",
     },

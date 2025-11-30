@@ -8,6 +8,7 @@ import FinishedProductsStock from "@/components/logistics/FinishedProductsStock"
 import RawMaterialsStock from "@/components/logistics/RawMaterialsStock";
 import ProductionFormulas from "@/components/logistics/ProductionFormulas";
 import SupplierOrderModal from "@/components/modals/SupplierOrderModal";
+import SupplierOrdersTable from "@/components/logistics/SupplierOrdersTable";
 
 const Dashboard = () => {
   const [activeTab, setActiveTab] = useState("logistics");
@@ -15,10 +16,10 @@ const Dashboard = () => {
 
   return (
     <DashboardLayout>
-      <div className="p-6 space-y-6">
+      <div className="p-8 space-y-8">
         <div>
-          <h2 className="text-2xl font-semibold mb-2">Logistique</h2>
-          <p className="text-muted-foreground">
+          <h2 className="text-3xl font-bold text-gray-900 mb-2">Logistique</h2>
+          <p className="text-gray-600">
             Gérer les commandes, les livraisons et la production
           </p>
         </div>
@@ -35,6 +36,7 @@ const Dashboard = () => {
 
           <TabsContent value="logistics" className="space-y-6">
             <ClientOrdersTable />
+            <SupplierOrdersTable />
           </TabsContent>
 
           <TabsContent value="finished-products">

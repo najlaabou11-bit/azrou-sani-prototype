@@ -1,22 +1,27 @@
+import { stockStore } from "@/state/stockStore";
+import { productionStore } from "@/state/productionStore";
 import {
   checkRawMaterialSufficiency,
   reserveRawMaterialsForProduction,
-} from "@/services/rawMaterialsService";
-import { createProductionBatch } from "@/services/productionService";
+} from "./materialsAllocation";
+import * as productionService from "@/services/productionService";
 
 /**
  * Create manual daily production (independent of orders)
+ * Validates raw materials, reserves materials, creates batch
+ * Prevents over-production and validates quantities
  */
-export function createManualProduction(
+export async function createManualProduction(
   productId: string,
   plannedQty: number
-): {
+): Promise<{
   success: boolean;
   reason?: string;
   missing?: Array<{ id: string; requiredQty: number }>;
   batchId?: string;
   plannedQty?: number;
-} {
+}> {
+  // Validate quantity
   if (plannedQty <= 0) {
     return {
       success: false,
@@ -35,11 +40,22 @@ export function createManualProduction(
     };
   }
 
-  // Reserve raw materials
-  reserveRawMaterialsForProduction(productId, plannedQty);
+  // Reserve raw materials (prevents double-reservation)
+  const reservationResult = await reserveRawMaterialsForProduction(productId, plannedQty);
+
+  if (!reservationResult.success) {
+    return {
+      success: false,
+      reason: reservationResult.reason || "Failed to reserve raw materials",
+      missing: checkResult.missing,
+    };
+  }
 
   // Create production batch with clientOrderId = null (daily production)
-  const batch = createProductionBatch(null, productId, plannedQty);
+  const batch = await productionService.manualProduction(productId, plannedQty, null);
+
+  // Update production store
+  await productionStore.createManualProduction(productId, plannedQty, null);
 
   return {
     success: true,
@@ -47,4 +63,3 @@ export function createManualProduction(
     plannedQty,
   };
 }
-
